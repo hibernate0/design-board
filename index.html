@@ -159,6 +159,13 @@
     border-radius: 12px;
     overflow: hidden;
     cursor: pointer;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: transform 0.14s ease;
+  }
+  .card.pressing {
+    transform: scale(0.975);
   }
   .card img,
   .card video {
@@ -167,6 +174,10 @@
     height: auto;
     object-fit: cover;
     background: #000;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
   .card img {
     background: var(--chip-bg);
@@ -288,6 +299,101 @@
     gap: 8px;
     flex-shrink: 0;
   }
+  .sheet-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(0, 0, 0, 0.38);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s;
+  }
+  .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: fixed;
+    left: 50%;
+    bottom: 0;
+    z-index: 71;
+    width: min(420px, calc(100vw - 20px));
+    transform: translate(-50%, 115%);
+    transition: transform 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 22px 22px 0 0;
+    padding: 6px 16px calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.18);
+  }
+  .sheet.open { transform: translate(-50%, 0); }
+  @media (min-width: 680px) {
+    .sheet {
+      bottom: auto;
+      top: 50%;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding-bottom: 16px;
+      opacity: 0;
+      transform: translate(-50%, -46%) scale(0.97);
+      transition: opacity 0.18s, transform 0.18s;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24);
+    }
+    .sheet.open { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    .sheet-grab { display: none; }
+  }
+  .sheet-grab {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border);
+    margin: 6px auto 14px;
+  }
+  .sheet-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .sheet-thumb {
+    width: 46px;
+    height: 46px;
+    flex: 0 0 auto;
+    border-radius: 10px;
+    object-fit: cover;
+    background: var(--chip-bg);
+    border: 1px solid var(--border);
+  }
+  .sheet-text { min-width: 0; }
+  .sheet-q {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .sheet-meta {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sheet-actions { display: flex; gap: 8px; }
+  .sheet-btn {
+    flex: 1;
+    border: 0;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 13px 0;
+    border-radius: 13px;
+    background: var(--chip-bg);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .sheet-btn.danger { background: var(--danger); color: #fff; }
+  .sheet-btn:active { opacity: 0.75; }
   .toast {
     position: fixed;
     left: 50%;
@@ -366,6 +472,22 @@
       <button class="modal-btn" id="prevBtn">←</button>
       <button class="modal-btn" id="nextBtn">→</button>
     </div>
+  </div>
+</div>
+
+<div class="sheet-backdrop" id="sheetBackdrop"></div>
+<div class="sheet" id="delSheet" role="dialog" aria-modal="true" aria-labelledby="sheetQ">
+  <div class="sheet-grab"></div>
+  <div class="sheet-item">
+    <img class="sheet-thumb" id="sheetThumb" alt="">
+    <div class="sheet-text">
+      <div class="sheet-q" id="sheetQ">이 항목을 보드에서 지울까요?</div>
+      <div class="sheet-meta" id="sheetMeta"></div>
+    </div>
+  </div>
+  <div class="sheet-actions">
+    <button class="sheet-btn" id="sheetCancel">취소</button>
+    <button class="sheet-btn danger" id="sheetDelete">삭제</button>
   </div>
 </div>
 
@@ -1011,7 +1133,11 @@ function renderChips() {
 function makeCard(item) {
   const card = document.createElement("div");
   card.className = "card";
-  card.onclick = () => openModal(item.id);
+  card.dataset.id = item.id;
+  card.onclick = () => {
+    if (suppressClick) { suppressClick = false; return; }
+    openModal(item.id);
+  };
 
   if (item.video) {
     const v = document.createElement("video");
@@ -1033,6 +1159,7 @@ function makeCard(item) {
     img.alt = item.title;
     img.loading = "lazy";
     img.decoding = "async";
+    img.draggable = false;
     if (item.w && item.h) { img.width = item.w; img.height = item.h; }
     card.appendChild(img);
     if (item.playBadge) {
@@ -1217,6 +1344,116 @@ document.getElementById("undoBtn").onclick = () => {
   renderBoard();
   lastDeleted = null;
 };
+
+/* ---- 길게 눌러 삭제 ---- */
+const delSheet = document.getElementById("delSheet");
+const sheetBackdrop = document.getElementById("sheetBackdrop");
+const sheetThumb = document.getElementById("sheetThumb");
+const sheetMeta = document.getElementById("sheetMeta");
+const LONG_PRESS_MS = 450;
+const MOVE_TOLERANCE = 10;
+
+let sheetItem = null;
+let pressTimer = null;
+let pressOrigin = null;
+let pressCard = null;
+let suppressClick = false;
+let suppressTimer = null;
+let lastPointerType = "mouse";
+
+function clearPress() {
+  if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+  if (pressCard) pressCard.classList.remove("pressing");
+  pressOrigin = null;
+  pressCard = null;
+}
+
+function openSheet(item) {
+  if (!item) return;
+  sheetItem = item;
+  if (item.img) {
+    sheetThumb.src = item.img;
+    sheetThumb.style.display = "";
+  } else {
+    sheetThumb.removeAttribute("src");
+    sheetThumb.style.display = "none";
+  }
+  sheetMeta.textContent = `${item.cat} · ${item.author}`;
+  sheetBackdrop.classList.add("open");
+  delSheet.classList.add("open");
+}
+
+function closeSheet() {
+  sheetItem = null;
+  sheetBackdrop.classList.remove("open");
+  delSheet.classList.remove("open");
+}
+
+function deleteItem(item) {
+  if (!item) return;
+  storeSet(delKey(item.id), "1");
+  lastDeleted = item;
+  closeSheet();
+  showToast(`"${item.title}" 삭제했어요`);
+  renderChips();
+  renderBoard();
+}
+
+function fireLongPress(card) {
+  const item = ITEMS.find(x => x.id === card.dataset.id);
+  if (!item) return;
+  suppressClick = true;
+  if (suppressTimer) clearTimeout(suppressTimer);
+  suppressTimer = setTimeout(() => { suppressClick = false; suppressTimer = null; }, 900);
+  try { navigator.vibrate?.(15); } catch (e) {}
+  openSheet(item);
+}
+
+boardEl.addEventListener("pointerdown", (e) => {
+  lastPointerType = e.pointerType || "mouse";
+  if (typeof e.button === "number" && e.button !== 0) return;
+  const card = e.target.closest ? e.target.closest(".card") : null;
+  if (!card || !card.dataset.id) return;
+  if (delSheet.classList.contains("open")) return;
+  clearPress();
+  pressCard = card;
+  pressOrigin = { x: e.clientX, y: e.clientY };
+  card.classList.add("pressing");
+  pressTimer = setTimeout(() => {
+    pressTimer = null;
+    const target = pressCard;
+    pressOrigin = null;
+    if (pressCard) pressCard.classList.remove("pressing");
+    pressCard = null;
+    if (target) fireLongPress(target);
+  }, LONG_PRESS_MS);
+});
+
+window.addEventListener("pointermove", (e) => {
+  if (!pressOrigin) return;
+  if (Math.abs(e.clientX - pressOrigin.x) > MOVE_TOLERANCE ||
+      Math.abs(e.clientY - pressOrigin.y) > MOVE_TOLERANCE) clearPress();
+}, { passive: true });
+window.addEventListener("pointerup", clearPress);
+window.addEventListener("pointercancel", clearPress);
+window.addEventListener("scroll", clearPress, { passive: true, capture: true });
+window.addEventListener("blur", clearPress);
+
+boardEl.addEventListener("contextmenu", (e) => {
+  if (lastPointerType !== "mouse" && e.target.closest && e.target.closest(".card")) {
+    e.preventDefault();
+  }
+});
+
+document.getElementById("sheetCancel").onclick = closeSheet;
+document.getElementById("sheetDelete").onclick = () => deleteItem(sheetItem);
+sheetBackdrop.addEventListener("click", () => {
+  if (suppressClick) { suppressClick = false; return; }
+  closeSheet();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && delSheet.classList.contains("open")) closeSheet();
+});
 
 renderToggle();
 renderChips();
