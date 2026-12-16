@@ -3686,7 +3686,7 @@ function syncStage(animate) {
   [...trackEl.children].forEach((slide, i) => {
     const v = slide.querySelector("video");
     if (!v) return;
-    if (i === curMedia) {
+    if (i === curMedia && modalMode !== "all") {
       try { v.muted = false; v.volume = 1; } catch (e) {}
       const p = v.play();
       if (p && p.catch) p.catch(() => { v.muted = true; v.play().catch(() => {}); });
@@ -3715,15 +3715,14 @@ function syncStage(animate) {
 /* ---------- 보기 전환: 넘기기 / 한꺼번에 보기 ---------- */
 function pauseAllVideos() {
   [...modalEl.querySelectorAll("video")].forEach(v => {
-    if (!v.paused) { try { v.pause(); } catch (e) {} }
+    try { v.pause(); } catch (e) {}
   });
 }
 
 function applyMode() {
   const g = groups[curGroup];
   const n = g ? g.items.length : 1;
-  if (n < 2) modalMode = "carousel";
-  const all = modalMode === "all";
+  const all = modalMode === "all" && n > 1;
   viewbar.hidden = n < 2;
   stageEl.hidden = all;
   allView.hidden = !all;
@@ -3732,7 +3731,7 @@ function applyMode() {
   saveAllBtn.hidden = all || n < 2;
   viewbarNote.textContent = all ? `사진 ${n}장` : "";
   [...modalViewToggle.children].forEach(b => {
-    b.classList.toggle("active", b.dataset.mv === modalMode);
+    b.classList.toggle("active", b.dataset.mv === (all ? "all" : "carousel"));
   });
 }
 
@@ -4053,7 +4052,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (!modalEl.classList.contains("open")) return;
-  if (modalMode === "all" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
+  if (!allView.hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
   if (e.key === "ArrowLeft") {
     e.preventDefault();
     step(-1);
