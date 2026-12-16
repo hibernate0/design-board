@@ -15,6 +15,8 @@
     --chip-active: #18181b;
     --chip-active-text: #ffffff;
     --accent: #ec4899;
+    --stack-bg: #eeeef1;
+    --stack-line: rgba(0, 0, 0, 0.12);
     --danger: #e11d48;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   }
@@ -28,6 +30,8 @@
       --chip-bg: #27272a;
       --chip-active: #f4f4f5;
       --chip-active-text: #18181b;
+      --stack-bg: #232327;
+      --stack-line: rgba(255, 255, 255, 0.14);
       --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
     }
   }
@@ -452,24 +456,20 @@
     inset: 0;
     z-index: -1;
     border-radius: 12px;
-    background: var(--chip-bg);
-    border: 1px solid rgba(0, 0, 0, 0.10);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    background: var(--stack-bg);
+    border: 1px solid var(--stack-line);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.10);
     pointer-events: none;
   }
   .card-wrap.stacked::before {
-    transform: translate(5px, 5px) rotate(0.9deg);
+    transform: translate(4px, 5px) rotate(1deg);
   }
   .card-wrap.stacked::after {
-    transform: translate(10px, 11px) rotate(-1.1deg);
-    opacity: 0.8;
+    transform: translate(10px, 12px) rotate(-1.2deg);
   }
   @media (prefers-color-scheme: dark) {
     .card-wrap.stacked::before,
-    .card-wrap.stacked::after {
-      border-color: rgba(255, 255, 255, 0.12);
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
-    }
+    .card-wrap.stacked::after { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
   }
   /* 모달 보기 전환 */
   .viewbar {
