@@ -437,6 +437,120 @@
     padding: 2px 0;
     cursor: pointer;
   }
+  /* 겹쳐진 사진 더미 카드 */
+  .card-wrap {
+    position: relative;
+    isolation: isolate;
+    break-inside: avoid;
+    margin-bottom: 14px;
+  }
+  .card-wrap > .card { margin-bottom: 0; }
+  .card-wrap.stacked::before,
+  .card-wrap.stacked::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+    pointer-events: none;
+  }
+  .card-wrap.stacked::before {
+    transform: translate(2px, -4px) rotate(1.1deg);
+  }
+  .card-wrap.stacked::after {
+    transform: translate(5px, 5px) rotate(-1.3deg);
+    opacity: 0.9;
+  }
+  @media (prefers-color-scheme: dark) {
+    .card-wrap.stacked::before,
+    .card-wrap.stacked::after { box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5); }
+  }
+  /* 모달 보기 전환 */
+  .viewbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 2px;
+  }
+  .viewtoggle.compact { background: rgba(255, 255, 255, 0.14); padding: 2px; }
+  .viewtoggle.compact button {
+    font-size: 12px;
+    padding: 6px 11px;
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .viewtoggle.compact button.active {
+    background: #fff;
+    color: #18181b;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  }
+  .viewbar-note {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.62);
+    font-variant-numeric: tabular-nums;
+  }
+  /* 한꺼번에 보기 */
+  .allview {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 10px 2px 14px;
+    -webkit-overflow-scrolling: touch;
+  }
+  @media (min-width: 680px) {
+    .allview { grid-template-columns: 1fr 1fr; gap: 14px; }
+  }
+  .all-cell {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .all-cell img,
+  .all-cell video {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .cell-dl {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .cell-dl:active { background: rgba(0, 0, 0, 0.82); }
+  .cell-cap {
+    position: absolute;
+    left: 8px;
+    bottom: 10px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 600;
+    pointer-events: none;
+  }
   [hidden] { display: none !important; }
   .count-badge {
     position: absolute;
@@ -642,11 +756,19 @@
     <button class="modal-btn" id="closeBtn">닫기</button>
     <a class="modal-btn" id="originLink" href="#" target="_blank" rel="noopener">X 원문 보기 ↗</a>
   </div>
+  <div class="viewbar" id="viewbar" hidden>
+    <div class="viewtoggle compact" id="modalViewToggle">
+      <button type="button" data-mv="carousel" class="active">넘기기</button>
+      <button type="button" data-mv="all">한꺼번에 보기</button>
+    </div>
+    <span class="viewbar-note" id="viewbarNote"></span>
+  </div>
   <div class="modal-stage" id="stage">
     <div class="track" id="track"></div>
     <button class="stage-nav prev" id="stagePrev" aria-label="이전 미디어" title="이전">‹</button>
     <button class="stage-nav next" id="stageNext" aria-label="다음 미디어" title="다음">›</button>
   </div>
+  <div class="allview" id="allView" hidden></div>
   <div class="thumbs-row" id="thumbsRow" hidden>
     <div class="thumbs" id="thumbs"></div>
     <span class="counter" id="counter">1 / 1</span>
@@ -3222,6 +3344,10 @@ const originEl = document.getElementById("originLink");
 const saveBtn = document.getElementById("saveBtn");
 const saveAllBtn = document.getElementById("saveAllBtn");
 const undoBtn = document.getElementById("undoBtn");
+const viewbar = document.getElementById("viewbar");
+const modalViewToggle = document.getElementById("modalViewToggle");
+const allView = document.getElementById("allView");
+const viewbarNote = document.getElementById("viewbarNote");
 
 let viewMode = "cat";
 let activeCat = "전체";
@@ -3229,6 +3355,7 @@ let activeDate = "전체";
 let groups = [];          /* 지금 화면에 보이는 게시물 그룹 */
 let curGroup = 0;
 let curMedia = 0;
+let modalMode = "carousel";  /* carousel | all */
 let lastDeleted = null;
 let toastTimer = null;
 
@@ -3394,7 +3521,12 @@ function makeCard(group) {
   meta.appendChild(catSpan);
   meta.appendChild(whoSpan);
   card.appendChild(meta);
-  return card;
+
+  /* 2장 이상인 게시물은 뒤에 사진이 겹쳐진 더미처럼 보이게 감싼다. */
+  const wrap = document.createElement("div");
+  wrap.className = "card-wrap" + (n > 1 ? " stacked" : "");
+  wrap.appendChild(card);
+  return wrap;
 }
 
 function buildGrid(list) {
@@ -3463,6 +3595,7 @@ function openModal(gi, mi) {
   buildStage();
   document.body.classList.add("modal-open");
   modalEl.classList.add("open");
+  applyMode();
   syncStage(false);
 }
 
@@ -3503,8 +3636,6 @@ function buildStage() {
   const n = g.items.length;
   stagePrev.hidden = n < 2;
   stageNext.hidden = n < 2;
-  thumbsRow.hidden = n < 2;
-  saveAllBtn.hidden = n < 2;
 }
 
 function buildThumbs(g) {
@@ -3578,6 +3709,107 @@ function syncStage(animate) {
   counterEl.textContent = `${curMedia + 1} / ${n}`;
 }
 
+/* ---------- 보기 전환: 넘기기 / 한꺼번에 보기 ---------- */
+function pauseAllVideos() {
+  [...modalEl.querySelectorAll("video")].forEach(v => {
+    if (!v.paused) { try { v.pause(); } catch (e) {} }
+  });
+}
+
+function applyMode() {
+  const g = groups[curGroup];
+  const n = g ? g.items.length : 1;
+  if (n < 2) modalMode = "carousel";
+  const all = modalMode === "all";
+  viewbar.hidden = n < 2;
+  stageEl.hidden = all;
+  allView.hidden = !all;
+  thumbsRow.hidden = all || n < 2;
+  saveBtn.hidden = all;
+  saveAllBtn.hidden = all || n < 2;
+  viewbarNote.textContent = all ? `사진 ${n}장` : "";
+  [...modalViewToggle.children].forEach(b => {
+    b.classList.toggle("active", b.dataset.mv === modalMode);
+  });
+}
+
+function renderAllView() {
+  const g = groups[curGroup];
+  if (!g) return;
+  allView.innerHTML = "";
+  const n = g.items.length;
+  g.items.forEach((item, i) => {
+    const cell = document.createElement("div");
+    cell.className = "all-cell";
+    if (isVideo(item)) {
+      /* 여러 개가 동시에 재생되지 않도록 소리만 켜고 컨트롤을 붙여 둔다. */
+      const v = document.createElement("video");
+      v.src = item.video;
+      v.controls = true;
+      v.loop = true;
+      v.muted = false;
+      v.playsInline = true;
+      v.setAttribute("playsinline", "");
+      v.setAttribute("webkit-playsinline", "");
+      v.preload = "metadata";
+      if (item.img) v.poster = item.img;
+      cell.appendChild(v);
+    } else {
+      const img = document.createElement("img");
+      img.src = mediaSrc(item);
+      img.alt = item.title || "";
+      img.loading = "lazy";
+      img.decoding = "async";
+      cell.appendChild(img);
+    }
+    const cap = document.createElement("span");
+    cap.className = "cell-cap";
+    cap.textContent = `${i + 1} / ${n}`;
+    cell.appendChild(cap);
+    const dl = document.createElement("button");
+    dl.type = "button";
+    dl.className = "cell-dl";
+    dl.title = "저장";
+    dl.setAttribute("aria-label", `${i + 1}번째 미디어 저장`);
+    dl.textContent = "↓";
+    dl.onclick = (e) => {
+      e.stopPropagation();
+      const url = mediaFile(item);
+      triggerDownload(url);
+      showToast(`저장했어요 · ${decodeURIComponent(url.split("/").pop() || "")}`, false);
+    };
+    cell.appendChild(dl);
+    allView.appendChild(cell);
+  });
+  allView.scrollTop = 0;
+}
+
+function setModalMode(mode) {
+  if (mode !== "carousel" && mode !== "all") return;
+  if (mode === modalMode) return;
+  modalMode = mode;
+  if (mode === "all") {
+    pauseAllVideos();
+    renderAllView();
+  } else {
+    allView.innerHTML = "";
+  }
+  applyMode();
+  if (mode === "carousel") syncStage(false);
+}
+
+/* 한꺼번에 보기에서 영상은 한 번에 하나만 재생한다. */
+allView.addEventListener("play", (e) => {
+  [...allView.querySelectorAll("video")].forEach(v => {
+    if (v !== e.target && !v.paused) { try { v.pause(); } catch (err) {} }
+  });
+}, true);
+modalViewToggle.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-mv]");
+  if (!btn) return;
+  setModalMode(btn.dataset.mv);
+});
+
 /* 미디어 경계를 넘으면 다음/이전 게시물로 이어진다. */
 function step(delta) {
   if (!groups.length) return;
@@ -3594,6 +3826,7 @@ function step(delta) {
   curGroup = gi;
   curMedia = delta > 0 ? 0 : groups[gi].items.length - 1;
   buildStage();
+  applyMode();
   syncStage(false);
 }
 
@@ -3601,9 +3834,10 @@ function closeModal() {
   hideConfirm();
   modalEl.classList.remove("open");
   document.body.classList.remove("modal-open");
-  [...trackEl.querySelectorAll("video")].forEach(v => { try { v.pause(); } catch (e) {} });
+  pauseAllVideos();
   trackEl.innerHTML = "";
   thumbsEl.innerHTML = "";
+  allView.innerHTML = "";
   originEl.href = "#";
   drag = null;
 }
@@ -3816,6 +4050,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (!modalEl.classList.contains("open")) return;
+  if (modalMode === "all" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
   if (e.key === "ArrowLeft") {
     e.preventDefault();
     step(-1);
