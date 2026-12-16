@@ -452,21 +452,24 @@
     inset: 0;
     z-index: -1;
     border-radius: 12px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+    background: var(--chip-bg);
+    border: 1px solid rgba(0, 0, 0, 0.10);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
     pointer-events: none;
   }
   .card-wrap.stacked::before {
-    transform: translate(2px, -4px) rotate(1.1deg);
+    transform: translate(5px, 5px) rotate(0.9deg);
   }
   .card-wrap.stacked::after {
-    transform: translate(5px, 5px) rotate(-1.3deg);
-    opacity: 0.9;
+    transform: translate(10px, 11px) rotate(-1.1deg);
+    opacity: 0.8;
   }
   @media (prefers-color-scheme: dark) {
     .card-wrap.stacked::before,
-    .card-wrap.stacked::after { box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5); }
+    .card-wrap.stacked::after {
+      border-color: rgba(255, 255, 255, 0.12);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+    }
   }
   /* 모달 보기 전환 */
   .viewbar {
