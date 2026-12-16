@@ -228,6 +228,7 @@
     padding: calc(16px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom));
   }
   .modal.open { display: flex; }
+  body.modal-open { overflow: hidden; }
   .modal-top {
     display: flex;
     justify-content: space-between;
@@ -3460,6 +3461,7 @@ function openModal(gi, mi) {
   curMedia = Math.max(0, Math.min(mi || 0, g.items.length - 1));
   hideConfirm();
   buildStage();
+  document.body.classList.add("modal-open");
   modalEl.classList.add("open");
   syncStage(false);
 }
@@ -3598,6 +3600,7 @@ function step(delta) {
 function closeModal() {
   hideConfirm();
   modalEl.classList.remove("open");
+  document.body.classList.remove("modal-open");
   [...trackEl.querySelectorAll("video")].forEach(v => { try { v.pause(); } catch (e) {} });
   trackEl.innerHTML = "";
   thumbsEl.innerHTML = "";
@@ -3708,6 +3711,8 @@ undoBtn.onclick = () => {
 
 /* 터치 스와이프 · 드래그로 넘기기 */
 let drag = null;
+/* 이미지 기본 끌어놓기를 막아야 마우스로도 넘길 수 있다 (아이폰 길게 눌러 저장은 그대로). */
+trackEl.addEventListener("dragstart", (e) => e.preventDefault());
 stageEl.addEventListener("pointerdown", (e) => {
   if (e.target.closest("button")) return;
   if (typeof e.button === "number" && e.button !== 0) return;
